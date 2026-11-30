@@ -1,3 +1,4 @@
+import math
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from report_generator import generate_report
@@ -80,20 +81,27 @@ def create_gui():
     # Bottom user input bar
     bottom_frame = tk.Frame(window)
     bottom_frame.pack(side="bottom", fill="x", padx=20, pady=15)
+    input_frame = tk.Frame(bottom_frame)
+    input_frame.pack(pady=(0, 8))
+    button_frame = tk.Frame(bottom_frame)
+    button_frame.pack()
 
+    first_angle_field = "Angle 1 (deg):"
+    second_angle_field = "Angle 2 (deg):"
     field_names = [
         "Velocity (m/s):",
-        "Angle (deg):",
+        first_angle_field,
+        second_angle_field,
         "Height (m):",
         "Gravity (m/s²):",
     ]
     entries = {}
 
     for label_text in field_names:
-        lbl = tk.Label(bottom_frame, text=label_text, font=("Arial", 10))
+        lbl = tk.Label(input_frame, text=label_text, font=("Arial", 10))
         lbl.pack(side="left", padx=(8, 2))
 
-        ent = tk.Entry(bottom_frame, width=8, font=("Arial", 10))
+        ent = tk.Entry(input_frame, width=8, font=("Arial", 10))
         ent.pack(side="left", padx=(0, 8))
         entries[label_text] = ent
 
@@ -103,19 +111,20 @@ def create_gui():
             window.after_cancel(after_id)
             after_id = None
 
-    def run_simulation():
-        nonlocal after_id
-        cancel_animation()
-
+    def read_number(name):
         try:
-            for name in field_names:
-                if not entries[name].get().strip():
-                    raise ValueError("Please fill in all four input fields.")
+            value = float(entries[name].get())
+        except ValueError:
+            raise ValueError(f"Enter a number for {name.rstrip(':')}.") from None
+        if not math.isfinite(value):
+            raise ValueError(f"Enter a finite number for {name.rstrip(':')}.")
+        return value
 
-            v = float(entries["Velocity (m/s):"].get())
-            angle = float(entries["Angle (deg):"].get())
-            y0 = float(entries["Height (m):"].get())
-            g = float(entries["Gravity (m/s²):"].get())
+    def read_launches(*angle_fields):
+        try:
+            v = read_number("Velocity (m/s):")
+            y0 = read_number("Height (m):")
+            g = read_number("Gravity (m/s²):")
 
             if g <= 0:
                 raise ValueError("Gravity must be greater than 0.")
@@ -123,16 +132,23 @@ def create_gui():
                 raise ValueError("Initial velocity cannot be negative.")
             if y0 < 0:
                 raise ValueError("Initial height cannot be negative.")
+
+            return [
+                physics.Projectile(initial_velocity=v, angle=read_number(field), y_initial=y0, gravity=g)
+                for field in angle_fields
+            ]
         except ValueError as err:
             messagebox.showerror("Invalid Input", f"Please check your inputs:\n{err}")
-            return
+            return []
 
-        proj = physics.Projectile(
-            initial_velocity=v,
-            angle=angle,
-            y_initial=y0,
-            gravity=g,
-        )
+    def run_simulation():
+        nonlocal after_id
+        launches = read_launches(first_angle_field)
+        if not launches:
+            return
+        cancel_animation()
+        proj = launches[0]
+        v, angle, y0, g = proj.initial_velocity, proj.angle, proj.y_initial, proj.gravity
 
         csv_logger.log_launch(proj)
 
@@ -185,6 +201,34 @@ def create_gui():
 
         animate_frame(0)
 
+    def compare_angles():
+        launches = read_launches(first_angle_field, second_angle_field)
+        if not launches:
+            return
+        cancel_animation()
+        setup_empty_axes(ax)
+        ax.set_title("Launch Angle Comparison")
+
+        for proj, line_style in zip(launches, ("-", "--")):
+            flight_time, max_height, horizontal_range = physics.calculate_projectile_motion(proj)
+            _, xs, ys = get_trajectory_points(proj)
+            ax.plot(
+                xs,
+                ys,
+                linestyle=line_style,
+                linewidth=2,
+                label=(
+                    f"{proj.angle:g}° · Range {horizontal_range:.2f} m · "
+                    f"Peak {max_height:.2f} m · Flight {flight_time:.2f} s"
+                ),
+            )
+            csv_logger.log_launch(proj)
+
+        ax.autoscale()
+        ax.legend()
+        stats_label.config(text="Two launches compared at the same speed, height, and gravity.")
+        canvas.draw_idle()
+
     def reset_simulator():
         cancel_animation()
         for name in field_names:
@@ -195,7 +239,7 @@ def create_gui():
         entries[field_names[0]].focus_set()
 
     reset_button = tk.Button(
-        bottom_frame,
+        button_frame,
         text="Reset",
         font=("Arial", 10),
         command=reset_simulator,
@@ -204,7 +248,7 @@ def create_gui():
     reset_button.pack(side="right", padx=(6, 0))
 
     launch_button = tk.Button(
-        bottom_frame,
+        button_frame,
         text="Launch",
         font=("Arial", 10, "bold"),
         bg="#1f77b4",
@@ -213,6 +257,15 @@ def create_gui():
         padx=14,
     )
     launch_button.pack(side="right")
+
+    compare_button = tk.Button(
+        button_frame,
+        text="Compare Angles",
+        font=("Arial", 10),
+        command=compare_angles,
+        padx=14,
+    )
+    compare_button.pack(side="right", padx=(0, 6))
 
     def save_graph():
         file_path = filedialog.asksaveasfilename(
@@ -224,7 +277,7 @@ def create_gui():
             messagebox.showinfo("Saved", f"Graph saved to:\n{file_path}")
 
     save_graphbutton = tk.Button(
-        bottom_frame,
+        button_frame,
         text="Save Graph",
         font=("Arial", 10),
         command=save_graph,
@@ -244,7 +297,6 @@ def create_gui():
             temp_image = "trajectory.png"
             fig.savefig(temp_image, dpi=150)
             generate_report(
-                csv_file="launch.csv",
                 image_path=temp_image,
                 output_pdf=file_path,
             )
@@ -255,7 +307,7 @@ def create_gui():
             messagebox.showerror("Error", f"Could not generate report:\n{e}")
 
     export_pdf_button = tk.Button(
-        bottom_frame,
+        button_frame,
         text="Export PDF",
         font=("Arial", 10),
         command=export_pdf,

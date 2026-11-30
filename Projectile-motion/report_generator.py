@@ -1,10 +1,11 @@
 import os
+from pathlib import Path
 from fpdf import FPDF
-from csv_logger import get_summary
+from csv_logger import DEFAULT_LOG_PATH, get_summary
 
 
 def generate_report(
-    csv_file: str = "launch.csv",
+    csv_file: str | Path = DEFAULT_LOG_PATH,
     image_path: str = "trajectory.png",
     output_pdf: str = "launch_report.pdf",
 ):

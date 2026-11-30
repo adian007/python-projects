@@ -4,6 +4,8 @@ from pathlib import Path
 
 import physics
 
+DEFAULT_LOG_PATH = Path(__file__).resolve().with_name("launch.csv")
+
 HEADERS = [
     "timestamp",
     "initial_velocity",
@@ -17,7 +19,7 @@ HEADERS = [
 ]
 
 
-def log_launch(proj: physics.Projectile, filename: str = "launch.csv"):
+def log_launch(proj: physics.Projectile, filename: str | Path = DEFAULT_LOG_PATH):
     file_path = Path(filename)
     write_header = not file_path.exists() or file_path.stat().st_size == 0
 
@@ -42,7 +44,7 @@ def log_launch(proj: physics.Projectile, filename: str = "launch.csv"):
         ])
 
 
-def show_stats(filename: str = "launch.csv"):
+def show_stats(filename: str | Path = DEFAULT_LOG_PATH):
     total_launches = 0
     longest_range = 0.0
 
@@ -60,7 +62,7 @@ def show_stats(filename: str = "launch.csv"):
     print(f"Longest range: {longest_range} m")
 
 
-def get_summary(filename: str = "launch.csv"):
+def get_summary(filename: str | Path = DEFAULT_LOG_PATH):
     total_launches = 0
     longest_range = 0.0
     highest_height = 0.0
@@ -93,8 +95,6 @@ def get_summary(filename: str = "launch.csv"):
     "avg_flight_time": round(avg_flight_time, 2),
 }
 
-print(get_summary())
-
-
 if __name__ == "__main__":
+    print(get_summary())
     show_stats()
